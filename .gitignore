@@ -1,2 +1,11 @@
 /.quarto/
 **/*.quarto_ipynb
+
+# Pacotes .zip dos entregáveis: gerados por montar_entregaveis.R (o GitHub já mostra tudo)
+/entregaveis/
+# Saídas antigas do Quarto (o site agora é gerado em docs/)
+/relatorio/*.html
+/relatorio/*.pdf
+/relatorio/*_files/
+/painel/*.html
+/painel/*_files/

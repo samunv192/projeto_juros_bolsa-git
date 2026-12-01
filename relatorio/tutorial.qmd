@@ -23,6 +23,33 @@ Os passos de **coleta** (1 e 2) dependem de internet e aparecem só como código
 passo 3, todo o código **é executado de verdade** na geração deste documento, usando os dados
 brutos salvos em `dados/brutos/`, e os resultados são conferidos com a base oficial do projeto.
 
+::: {.callout-tip}
+## Não programa? Comece pelo painel
+
+Se o seu objetivo é **usar** os resultados, e não reproduzir o código, abra o
+[painel interativo](https://samunv192.github.io/projeto_juros_bolsa-git/painel/painel.html): nele
+você escolhe o período e os setores com o mouse e vê gráficos, riscos e a comparação com a renda
+fixa, com uma aba que explica cada indicador. Este tutorial é para quem quer entender **como** os
+números foram produzidos e refazer tudo em R.
+:::
+
+## Glossário rápido {.unnumbered}
+
+| Termo | O que significa neste projeto |
+|---|---|
+| **Selic (meta)** | Taxa básica de juros definida pelo Copom, em % ao ano. |
+| **p.p. (ponto percentual)** | Diferença entre taxas: de 10% para 10,5%, a Selic subiu 0,5 p.p. |
+| **Retorno simples** | Variação percentual do preço ajustado de um mês para o outro. |
+| **Cesta setorial** | Média simples dos retornos das 3 ações de um setor. |
+| **Ciclo de alta / de queda** | Fase em que o último movimento do Copom foi de alta (ou de queda) dos juros. |
+| **Regressão** | Método que estima quanto o retorno muda, em média, quando a Selic muda, mantendo fixo o movimento do Ibovespa. |
+| **Coeficiente (β)** | O resultado da regressão: p.p. de retorno por +1 p.p. de Selic. |
+| **Beta de mercado** | Quanto o setor se move quando o Ibovespa sobe 1%. |
+| **p-valor** | Abaixo de 0,05, consideramos o efeito estatisticamente significativo (pouco provável de ser acaso). |
+| **Intervalo de confiança (IC) de 95%** | Faixa de valores plausíveis; se inclui o zero, não há efeito detectável. |
+| **Erro-padrão de Newey-West** | Forma de medir a incerteza que continua válida quando a volatilidade muda e meses próximos se parecem. |
+| **Defasagem** | Comparar o retorno de um mês com a Selic de meses anteriores. |
+
 ## Antes de começar {.unnumbered}
 
 - **R 4.6** e uma IDE (Positron ou RStudio). Abra a **pasta do projeto** como diretório de
@@ -51,8 +78,11 @@ projeto_juros_bolsa/
 ├── dados/tratados/         # base mensal pronta
 ├── dados/dicionario_dados.md  # descrição de cada variável
 ├── resultados/             # figuras (PNG) e tabelas (CSV)
-├── relatorio/              # relatório e este tutorial (Quarto)
-└── entregaveis/            # pacotes .zip gerados por montar_entregaveis.R
+├── index.qmd              # página inicial do site
+├── painel/                # painel interativo (Quarto Dashboard)
+├── relatorio/             # relatório e este tutorial (Quarto)
+├── docs/                  # site gerado (publicado no GitHub Pages)
+└── entregaveis/           # pacotes .zip gerados por montar_entregaveis.R
 ```
 
 ```{r}
@@ -442,7 +472,10 @@ Para salvar em alta resolução: `ggsave("figura.png", width = 8, height = 4, dp
 
 # Passo 14 — Gerar o relatório e os entregáveis
 
-O relatório e este tutorial são documentos **Quarto** (`.qmd`), que misturam texto e código R. Os
+O site do projeto (página inicial, painel, relatório e este tutorial) é feito de documentos
+**Quarto** (`.qmd`), que misturam texto e código R, e é gerado na pasta `docs/`, publicada no
+GitHub Pages. O painel usa o formato *dashboard* do Quarto: o R prepara os dados e os cálculos
+interativos rodam no navegador, sem precisar de servidor. Os
 números do texto do relatório não são digitados: são lidos de `resultados/tabelas/` com código
 *inline*, por exemplo `` `r knitr::inline_expr("num(v$estimate)")` ``. Os títulos dos gráficos
 também são calculados no `05_analise.R`. Para regenerar tudo:

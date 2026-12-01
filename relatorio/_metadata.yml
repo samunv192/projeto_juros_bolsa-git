@@ -1,11 +1,11 @@
 # Opções comuns ao relatório e ao tutorial (valem para todos os .qmd desta pasta)
 
-# >>> PREENCHER com os nomes dos 5 integrantes do grupo <<<
+# Integrantes do grupo (também usados nos README.txt dos pacotes de entregáveis)
 author:
   - Samuel Neachic Vasques
   - João Pedro Diniz Menegucci
   - Hugo Mendes Luchetti
-  - Alisson pedro Viana Rocha
+  - Alisson Pedro Viana Rocha
   - Edson Saturnino Franquilei
 
 date: today

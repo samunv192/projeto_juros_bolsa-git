@@ -1,12 +1,15 @@
 # _quarto.yml — configuração do Quarto para o projeto
-# Para gerar o relatório e o tutorial (HTML e PDF), na pasta do projeto:
-#   quarto render
-# ou, no Positron, abra relatorio/relatorio.qmd e clique em "Preview" / "Render".
+# Para gerar o site (página inicial, painel, relatório e tutorial), na pasta do projeto:
+#   quarto render            (ou rode montar_entregaveis.R, que acha o Quarto do Positron)
+# O resultado vai para docs/, a pasta publicada no GitHub Pages.
 
 project:
-  # Só estes dois documentos são renderizados (README.md e CLAUDE.md ficam de fora)
+  # Só estes documentos são renderizados (README.md e CLAUDE.md ficam de fora)
   render:
+    - index.qmd
+    - painel/painel.qmd
     - relatorio/relatorio.qmd
     - relatorio/tutorial.qmd
+  output-dir: docs
   # O código R roda a partir da pasta do projeto, como os scripts (dados/..., resultados/...)
   execute-dir: project

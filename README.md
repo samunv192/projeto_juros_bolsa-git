@@ -1,7 +1,16 @@
 # Juros e bolsa: como os setores da B3 reagem à Selic
 
-Relatório de mercado e tutorial reproduzível em R/Quarto sobre a sensibilidade de bancos, varejo e
-utilities às mudanças da taxa Selic, de jan/2015 a set/2026.
+Painel interativo, relatório de mercado e tutorial reproduzível em R/Quarto sobre a sensibilidade
+de bancos, varejo e utilities às mudanças da taxa Selic, de jan/2015 a set/2026.
+
+**Veja online, sem baixar nada:** <https://samunv192.github.io/projeto_juros_bolsa-git/>
+
+| Você quer... | Comece por |
+|---|---|
+| Explorar os dados com o mouse, sem programar | [Painel interativo](https://samunv192.github.io/projeto_juros_bolsa-git/painel/painel.html) |
+| Ler a conclusão e a análise | [Relatório de mercado](https://samunv192.github.io/projeto_juros_bolsa-git/relatorio/relatorio.html) ([PDF](https://samunv192.github.io/projeto_juros_bolsa-git/relatorio/relatorio.pdf)) |
+| Reproduzir ou aprender o código em R | [Tutorial](https://samunv192.github.io/projeto_juros_bolsa-git/relatorio/tutorial.html) e a seção [Como reproduzir](#como-reproduzir) |
+| Saber o que mudou a partir dos feedbacks | [Resposta aos feedbacks](RESPOSTA_AOS_FEEDBACKS.md) |
 
 Trabalho em grupo da disciplina **REC3302 — Introdução ao R Aplicado à Economia e Finanças**
 (FEA-RP/USP).
@@ -47,7 +56,7 @@ setor inteiro.
 | 1 | Scripts de coleta (BCB e Yahoo Finance) | `scripts/00` a `02`, `dados/brutos/` |
 | 2 | Base mensal integrada e validada | `scripts/03` e `04`, `dados/tratados/`, `dados/dicionario_dados.md` |
 | 3 | Análise: descritiva, correlações defasadas e regressões | `scripts/05_analise.R`, `resultados/` |
-| 4 | Relatório de mercado (com resumo executivo) e tutorial | `relatorio/` (HTML e PDF) |
+| 4 | Relatório de mercado (com resumo executivo), tutorial e painel interativo | `relatorio/`, `painel/` e o site em `docs/` |
 | 5 | README e instruções de reprodução | este arquivo |
 
 O script `montar_entregaveis.R` empacota cada entregável em uma pasta e um `.zip` dentro de
@@ -59,7 +68,9 @@ O script `montar_entregaveis.R` empacota cada entregável em uma pasta e um `.zi
 projeto_juros_bolsa/
 ├── rodar_tudo.R              # roda os scripts em ordem (coleta só se BAIXAR_DADOS = TRUE)
 ├── montar_entregaveis.R      # renderiza o relatório e gera entregaveis/ com pastas e .zip
-├── _quarto.yml               # configuração do Quarto (relatório e tutorial)
+├── _quarto.yml               # configuração do Quarto (gera o site em docs/)
+├── index.qmd                 # página inicial do site
+├── RESPOSTA_AOS_FEEDBACKS.md # o que mudou a partir de cada feedback
 ├── scripts/
 │   ├── parametros.R          # período, pastas e composição das cestas
 │   ├── 00_setup.R            # instala os pacotes
@@ -81,6 +92,10 @@ projeto_juros_bolsa/
 │   ├── _comum.R              # leitura das tabelas e formatação dos números
 │   ├── _metadata.yml         # autores e opções comuns de formato
 │   └── estilo.scss, estilo.typ  # visual do HTML e do PDF
+├── painel/
+│   ├── painel.qmd            # painel interativo (Quarto Dashboard)
+│   └── painel.scss           # visual do painel
+├── docs/                     # site gerado (publicado no GitHub Pages)
 └── entregaveis/              # pacotes gerados por montar_entregaveis.R
 ```
 
@@ -100,13 +115,16 @@ instalar LaTeX.
    ```r
    source("rodar_tudo.R")
    ```
-4. Gere o relatório e o tutorial (HTML e PDF) e empacote os entregáveis:
+4. Gere o site (página inicial, painel, relatório e tutorial em HTML e PDF, na pasta `docs/`) e
+   empacote os entregáveis:
    ```r
    source("montar_entregaveis.R")
    ```
    O script encontra sozinho o Quarto que vem com o Positron ou o RStudio. Para gerar só o
    relatório, use o botão *Render* do Positron ou, se o Quarto estiver no PATH, `quarto render`
    no terminal.
+5. Para atualizar o site publicado, faça *commit* e *push* da pasta `docs/`. O GitHub Pages está
+   configurado em *Settings > Pages* para publicar a pasta `/docs` do ramo `main`.
 
 **Atualizar os dados.** Para baixar dados novos do Banco Central e do Yahoo Finance, mude
 `BAIXAR_DADOS <- TRUE` no início do `rodar_tudo.R` (é preciso internet). Isso **substitui** os
@@ -134,7 +152,7 @@ do Copom, entre outras) estão discutidas no relatório.
 
 ## Autores
 
-<!-- PREENCHER com os nomes dos integrantes (também em relatorio/_metadata.yml) -->
-Samuel Neachic Vasques, João Pedro Diniz Menegucci, Hugo Mendes Luchetti, Alisson pedro Viana Rocha,Edson Saturnino Franquilei
+Samuel Neachic Vasques, João Pedro Diniz Menegucci, Hugo Mendes Luchetti, Alisson Pedro Viana Rocha
+e Edson Saturnino Franquilei.
 
 *Projeto acadêmico; não constitui recomendação de investimento.*

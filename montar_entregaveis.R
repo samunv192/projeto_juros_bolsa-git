@@ -1,6 +1,7 @@
 # montar_entregaveis.R — monta os pacotes dos Entregáveis 1 a 4 prontos para enviar
 # Rode DEPOIS do rodar_tudo.R. Resultado: pasta entregaveis/ com quatro pastas e quatro .zip.
 # (O Entregável 5, README e instruções de reprodução, vai dentro do pacote 4 como README.md.)
+# Também gera o site do projeto em docs/ (publicado no GitHub Pages).
 
 source("scripts/parametros.R")
 
@@ -32,6 +33,10 @@ escrever <- function(linhas, caminho) {
 }
 fmt_data <- function(x) format(as.Date(x), "%d/%m/%Y")
 
+# Autores: lidos de relatorio/_metadata.yml (mesma lista do relatório), em uma linha para os README.txt
+autores <- yaml::read_yaml("relatorio/_metadata.yml")$author
+LINHA_AUTORES <- paste0("Autores: ", paste(head(autores, -1), collapse = ", "), " e ", tail(autores, 1))
+
 # --- 1. Entregável 1: scripts de coleta + dados brutos ------------------
 file.copy(file.path("scripts", c("parametros.R", "00_setup.R", "01_coleta_bcb.R", "02_coleta_mercado.R")),
           file.path(E1, "scripts"))
@@ -60,6 +65,7 @@ escrever(c(
   "ENTREGÁVEL 1 — SCRIPTS DE COLETA",
   "Projeto: Juros e bolsa — como setores da B3 reagem à taxa Selic",
   "Disciplina: REC3302 — Introdução ao R Aplicado à Economia e Finanças (FEA-RP/USP)",
+  LINHA_AUTORES,
   "",
   "O QUE ESTES SCRIPTS FAZEM",
   "  - 00_setup.R: instala os pacotes necessários e cria as pastas.",
@@ -110,6 +116,7 @@ escrever(c(
   "ENTREGÁVEL 2 — BASE DE DADOS MENSAL",
   "Projeto: Juros e bolsa — como setores da B3 reagem à taxa Selic",
   "Disciplina: REC3302 — Introdução ao R Aplicado à Economia e Finanças (FEA-RP/USP)",
+  LINHA_AUTORES,
   "",
   "CONTEÚDO",
   paste0("  - base_mensal.csv: arquivo principal. ", nrow(base), " meses (",
@@ -182,6 +189,7 @@ escrever(c(
   "ENTREGÁVEL 3 — ANÁLISE DE DADOS",
   "Projeto: Juros e bolsa — como setores da B3 reagem à taxa Selic",
   "Disciplina: REC3302 — Introdução ao R Aplicado à Economia e Finanças (FEA-RP/USP)",
+  LINHA_AUTORES,
   "",
   "PERGUNTA",
   "  Mudanças na Selic afetam de forma diferente o retorno de setores da B3?",
@@ -248,7 +256,7 @@ escrever(c(
   "  Pacotes: tidyverse, broom, lmtest, sandwich. Figuras e tabelas são recriadas em resultados/."
 ), file.path(E3, "README.txt"))
 
-# --- 4. Entregável 4: relatório, tutorial e README -----------------------
+# --- 4. Entregável 4: site (painel, relatório, tutorial) e README -------
 # Renderiza o relatório e o tutorial (HTML e PDF) com o Quarto, que já vem com o Positron/RStudio.
 achar_quarto <- function() {
   candidatos <- c(
@@ -264,46 +272,62 @@ achar_quarto <- function() {
 
 quarto <- achar_quarto()
 if (!is.na(quarto)) {
-  cat("\nRenderizando relatório e tutorial com o Quarto...\n")
+  cat("\nRenderizando o site (página inicial, painel, relatório e tutorial) com o Quarto...\n")
   # system2() já põe o caminho entre aspas; não usar shQuote() aqui
   if (system2(normalizePath(quarto), "render") != 0) stop("O quarto render falhou. Veja as mensagens acima.")
 } else {
-  message("Quarto não encontrado; usando o relatório já renderizado em relatorio/.")
+  message("Quarto não encontrado; usando o site já renderizado em docs/.")
 }
 
-saidas <- file.path("relatorio", c("relatorio.html", "relatorio.pdf", "tutorial.html", "tutorial.pdf"))
+# O Quarto gera o site inteiro em docs/ (pasta publicada no GitHub Pages)
+writeLines("", "docs/.nojekyll")   # GitHub Pages: servir os arquivos como estão (pastas com "_")
+saidas <- file.path("docs", c("index.html", "painel/painel.html",
+                              "relatorio/relatorio.html", "relatorio/relatorio.pdf",
+                              "relatorio/tutorial.html", "relatorio/tutorial.pdf"))
 if (!all(file.exists(saidas))) {
-  stop("Renderize o relatório antes (no terminal: quarto render). Faltam:\n  ",
+  stop("Renderize o site antes (no terminal: quarto render). Faltam:\n  ",
        paste(saidas[!file.exists(saidas)], collapse = "\n  "))
 }
 if (min(file.mtime(saidas)) < max(file.mtime(list.files("resultados/tabelas", full.names = TRUE)))) {
-  warning("O relatório é mais antigo que os resultados da análise. Rode 'quarto render' de novo.")
+  warning("O site é mais antigo que os resultados da análise. Rode 'quarto render' de novo.")
 }
 
 dir.create(file.path(E4, "codigo_fonte", "relatorio"), recursive = TRUE)
-file.copy(saidas, E4)
-file.copy("README.md", E4)
-file.copy("_quarto.yml", file.path(E4, "codigo_fonte"))
+dir.create(file.path(E4, "codigo_fonte", "painel"), recursive = TRUE)
+file.copy(saidas[grepl("relatorio/", saidas)], E4)          # PDFs e HTMLs autocontidos na raiz
+file.copy("docs", E4, recursive = TRUE)                       # site completo (painel incluído)
+file.rename(file.path(E4, "docs"), file.path(E4, "site"))
+file.copy(c("README.md", "RESPOSTA_AOS_FEEDBACKS.md"), E4)
+file.copy(c("_quarto.yml", "index.qmd"), file.path(E4, "codigo_fonte"))
 file.copy(file.path("relatorio", c("relatorio.qmd", "tutorial.qmd", "_comum.R", "_metadata.yml",
                                    "estilo.scss", "estilo.typ")),
           file.path(E4, "codigo_fonte", "relatorio"))
+file.copy(file.path("painel", c("painel.qmd", "painel.scss")), file.path(E4, "codigo_fonte", "painel"))
 
 escrever(c(
-  "ENTREGÁVEL 4 — RELATÓRIO DE MERCADO, TUTORIAL E README",
+  "ENTREGÁVEL 4 — RELATÓRIO DE MERCADO, PAINEL INTERATIVO, TUTORIAL E README",
   "Projeto: Juros e bolsa — como setores da B3 reagem à taxa Selic",
   "Disciplina: REC3302 — Introdução ao R Aplicado à Economia e Finanças (FEA-RP/USP)",
+  LINHA_AUTORES,
+  "",
+  "ONDE VER ONLINE (sem baixar nada)",
+  "  - Site do projeto: https://samunv192.github.io/projeto_juros_bolsa-git/",
+  "  - Código e dados:  https://github.com/samunv192/projeto_juros_bolsa-git",
   "",
   "CONTEÚDO",
   "  - relatorio.pdf / relatorio.html: relatório de mercado. A página 2 é o resumo executivo,",
   "    em 1 página; depois vêm contexto, dados e metodologia, resultados (H1 a H4), robustez,",
   "    implicações para o investidor e limitações.",
-  "  - tutorial.pdf / tutorial.html: passo a passo em R, do dado bruto à regressão. O código é",
-  "    executado de verdade e confere que reconstrói exatamente a base do projeto.",
+  "  - tutorial.pdf / tutorial.html: passo a passo em R, do dado bruto à regressão, com glossário.",
+  "    O código é executado de verdade e confere que reconstrói exatamente a base do projeto.",
+  "  - site/: o site completo, igual ao publicado. Abra site/index.html; o painel interativo fica",
+  "    em site/painel/painel.html (precisa de internet para carregar a biblioteca de gráficos).",
   "  - README.md: apresentação do projeto e instruções de reprodução (Entregável 5).",
-  "  - codigo_fonte/: arquivos Quarto (.qmd) e de estilo que geram o relatório e o tutorial.",
+  "  - RESPOSTA_AOS_FEEDBACKS.md: o que mudou no projeto a partir de cada feedback.",
+  "  - codigo_fonte/: arquivos Quarto (.qmd) e de estilo que geram o site.",
   "",
   "OS ARQUIVOS HTML",
-  "  São autocontidos (figuras incluídas): basta abrir no navegador, sem internet.",
+  "  relatorio.html e tutorial.html são autocontidos (figuras incluídas): abrem sem internet.",
   "",
   "COMO OS NÚMEROS SÃO GERADOS",
   "  Os números do texto e das tabelas do relatório são lidos de resultados/tabelas/ (gerados por",
@@ -312,8 +336,8 @@ escrever(c(
   "  relatório e as frases interpretativas precisam ser relidos.",
   "",
   "COMO REGENERAR",
-  "  No projeto completo, na pasta do projeto: quarto render",
-  "  (ou, no Positron, abrir relatorio/relatorio.qmd e clicar em Render)."
+  "  No projeto completo, rode montar_entregaveis.R (ou, no terminal, quarto render).",
+  "  O site é gerado em docs/, a pasta publicada no GitHub Pages."
 ), file.path(E4, "README.txt"))
 
 # --- 5. Compactar em .zip -----------------------------------------------

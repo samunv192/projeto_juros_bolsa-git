@@ -1,0 +1,688 @@
+---
+title: "Juros e bolsa na B3"
+lang: pt-BR
+format:
+  dashboard:
+    theme: [cosmo, painel.scss]
+    orientation: rows
+    nav-buttons:
+      - icon: file-earmark-text
+        href: ../relatorio/relatorio.html
+        aria-label: Relatório de mercado
+      - icon: book
+        href: ../relatorio/tutorial.html
+        aria-label: Tutorial em R
+      - icon: github
+        href: https://github.com/samunv192/projeto_juros_bolsa-git
+        aria-label: Código no GitHub
+execute:
+  echo: false
+---
+
+```{r}
+#| label: dados
+#| include: false
+# Prepara os dados para o painel. Todos os cálculos interativos (períodos, janelas móveis,
+# indicadores) são feitos no navegador, em JavaScript (Observable), a partir destes dados.
+source("relatorio/_comum.R")
+library(lmtest)
+library(sandwich)
+
+ativos <- read_csv("dados/tratados/retornos_ativos_mensal.csv", show_col_types = FALSE)
+
+# Retorno mensal de cada ação, uma coluna por ação (ret_ITUB4, ret_MGLU3...)
+acoes_wide <- ativos |>
+  filter(setor != "mercado") |>
+  mutate(acao = str_remove(symbol, "\\.SA$")) |>
+  select(mes, acao, ret) |>
+  pivot_wider(names_from = acao, values_from = ret, names_prefix = "ret_")
+
+# Renda fixa de referência: Selic meta média do mês, convertida para taxa mensal (proxy do CDI)
+renda_fixa <- read_csv("dados/brutos/bcb_selic_meta.csv", show_col_types = FALSE) |>
+  mutate(mes = floor_date(date, "month")) |>
+  group_by(mes) |>
+  summarise(rf = ((1 + mean(selic_meta) / 100)^(1 / 12) - 1) * 100)
+
+painel <- base |>
+  select(mes, ret_bancos, ret_varejo, ret_utilities, ret_ibov, selic, delta_selic, ciclo) |>
+  left_join(acoes_wide, by = "mes") |>
+  left_join(renda_fixa, by = "mes") |>
+  mutate(mes = format(mes))
+
+# Sensibilidade à Selic no período completo (modelo 1, Newey-West), por setor e por ação
+nw <- function(y, dados) {
+  m  <- lm(reformulate(c("delta_selic", "ret_ibov"), y), data = dados)
+  ct <- coeftest(m, vcov. = NeweyWest(m, lag = 3, prewhite = FALSE))
+  tc <- qt(0.975, m$df.residual)
+  tibble(beta = ct["delta_selic", 1], ep = ct["delta_selic", 2], p = ct["delta_selic", 4],
+         lo = beta - tc * ep, hi = beta + tc * ep, beta_mercado = ct["ret_ibov", 1])
+}
+base_acoes <- left_join(base, acoes_wide, by = "mes")
+setor_acao <- c(ITUB4 = "bancos", BBDC4 = "bancos", BBAS3 = "bancos",
+                LREN3 = "varejo", MGLU3 = "varejo", RADL3 = "varejo",
+                EQTL3 = "utilities", CMIG4 = "utilities", SBSP3 = "utilities")
+sens <- bind_rows(
+  map(c("bancos", "varejo", "utilities"), \(s) nw(paste0("ret_", s), base) |>
+        mutate(id = s, tipo = "setor", setor = s)),
+  map(names(setor_acao), \(a) nw(paste0("ret_", a), base_acoes) |>
+        mutate(id = a, tipo = "acao", setor = setor_acao[[a]]))
+)
+
+info <- tibble(inicio = mes_ano(inicio), fim = mes_ano(fim), n = n_meses,
+               coleta = data_coleta, altas = n_altas, cortes = n_cortes)
+```
+
+```{r}
+#| label: envia-dados
+#| include: false
+ojs_define(dados = painel, sens = sens, info = info)
+```
+
+
+# {.sidebar}
+
+**Escolha o que ver.** Os gráficos e números de todas as abas se recalculam na hora.
+
+```{ojs}
+viewof anoIni = Inputs.range([U.anoMin, U.anoMax], {step: 1, value: U.anoMin, label: "Ano inicial"})
+```
+
+```{ojs}
+viewof anoFim = Inputs.range([U.anoMin, U.anoMax], {step: 1, value: U.anoMax, label: "Ano final"})
+```
+
+```{ojs}
+viewof escolhidas = Inputs.checkbox(U.SETORES, {label: "Séries", value: U.SETORES, format: d => d.nome})
+```
+
+```{ojs}
+viewof janela = Inputs.range([12, 60], {step: 6, value: 36, label: "Janela móvel (meses)"})
+```
+
+```{ojs}
+//| output: false
+// Funções e dados auxiliares, num só objeto (U).
+// Um bloco por definição: o formato dashboard remove saídas extras de blocos com
+// várias definições, e isso apagava variáveis.
+U = {
+  // ---------- Dados, formatos e funções de cálculo ----------
+  const linhas = transpose(dados).map(d => ({...d, mes: new Date(d.mes + "T00:00:00")}))
+  const sensib = transpose(sens)
+  const meta = transpose(info)[0]
+
+  const loc = d3.formatLocale({decimal: ",", thousands: ".", grouping: [3], currency: ["R$ ", ""]})
+  const f0 = loc.format(",.0f")
+  const f1 = loc.format(",.1f")
+  const f2 = loc.format(",.2f")
+  const num = (x, d = 1) => (x === null || x === undefined || !isFinite(x)) ? "—" :
+    loc.format(",." + d + "f")(x)
+  const pct = (x, d = 1) => num(x, d) === "—" ? "—" : num(x, d) + "%"
+  const sinal = (x, d = 2) => (x > 0 ? "+" : "") + num(x, d)
+  const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+  const mesAno = d => MESES[d.getMonth()] + "/" + d.getFullYear()
+
+  const SETORES = [
+    {id: "bancos",    nome: "Bancos",    cor: "#1F3864"},
+    {id: "varejo",    nome: "Varejo",    cor: "#E07A2E"},
+    {id: "utilities", nome: "Utilities", cor: "#2A9D8F"},
+    {id: "ibov",      nome: "Ibovespa",  cor: "#8C8C8C"}
+  ]
+  const ACOES = [
+    {id: "ITUB4", nome: "ITUB4 (Itaú)",           setor: "bancos"},
+    {id: "BBDC4", nome: "BBDC4 (Bradesco)",       setor: "bancos"},
+    {id: "BBAS3", nome: "BBAS3 (Banco do Brasil)", setor: "bancos"},
+    {id: "LREN3", nome: "LREN3 (Lojas Renner)",   setor: "varejo"},
+    {id: "MGLU3", nome: "MGLU3 (Magazine Luiza)", setor: "varejo"},
+    {id: "RADL3", nome: "RADL3 (Raia Drogasil)",  setor: "varejo"},
+    {id: "EQTL3", nome: "EQTL3 (Equatorial)",     setor: "utilities"},
+    {id: "CMIG4", nome: "CMIG4 (Cemig)",          setor: "utilities"},
+    {id: "SBSP3", nome: "SBSP3 (Sabesp)",         setor: "utilities"}
+  ]
+  const corSetor = id => (SETORES.find(s => s.id === id) || {cor: "#444444"}).cor
+  const nomeSetor = id => (SETORES.find(s => s.id === id) || {nome: id}).nome
+  const anoMin = d3.min(linhas, d => d.mes.getFullYear())
+  const anoMax = d3.max(linhas, d => d.mes.getFullYear())
+
+  // Índice acumulado (base 100 no início do período) de uma coluna de retornos em %
+  const acumular = (rows, col) => {
+    let v = 100
+    return rows.map(d => { v *= 1 + d[col] / 100; return {mes: d.mes, valor: v} })
+  }
+  // Estatística em janela móvel: fn recebe as linhas da janela
+  const movel = (rows, w, fn) => rows.map((d, i) =>
+    ({mes: d.mes, valor: i + 1 >= w ? fn(rows.slice(i + 1 - w, i + 1)) : null}))
+
+  // Mínimos quadrados (equações normais, eliminação de Gauss); null se a matriz for singular
+  const ols = (y, X) => {
+    const k = X[0].length
+    const A = Array.from({length: k}, () => Array(k + 1).fill(0))
+    for (let i = 0; i < y.length; i++) for (let a = 0; a < k; a++) {
+      A[a][k] += X[i][a] * y[i]
+      for (let b = 0; b < k; b++) A[a][b] += X[i][a] * X[i][b]
+    }
+    for (let c = 0; c < k; c++) {
+      let p = c
+      for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r
+      if (Math.abs(A[p][c]) < 1e-9) return null
+      ;[A[c], A[p]] = [A[p], A[c]]
+      for (let r = 0; r < k; r++) if (r !== c) {
+        const f = A[r][c] / A[c][c]
+        for (let j = c; j <= k; j++) A[r][j] -= f * A[c][j]
+      }
+    }
+    return A.map((row, i) => row[k] / row[i])
+  }
+  // Coeficiente da variação da Selic (controlando pelo Ibovespa, exceto para o próprio Ibovespa).
+  // Janelas com menos de 4 mudanças da Selic ficam sem estimativa (não há variação para medir).
+  const betaSelic = (rows, id) => {
+    if (rows.filter(d => d.delta_selic !== 0).length < 4) return null
+    const y = rows.map(d => d["ret_" + id])
+    const X = rows.map(d => id === "ibov" ? [1, d.delta_selic] : [1, d.delta_selic, d.ret_ibov])
+    const b = ols(y, X)
+    return b ? b[1] : null
+  }
+
+  // Indicadores de risco e desempenho de uma série no período
+  const estat = (rows, id) => {
+    const r = rows.map(d => d["ret_" + id]), rf = rows.map(d => d.rf)
+    if (r.length < 3) return null
+    const anos = r.length / 12
+    const fator = r.reduce((v, x) => v * (1 + x / 100), 1)
+    const fatorRf = rf.reduce((v, x) => v * (1 + x / 100), 1)
+    const exc = r.map((x, i) => x - rf[i])
+    const desvioBaixa = Math.sqrt(d3.mean(exc.map(e => Math.min(e, 0) ** 2)))
+    let v = 1, pico = 1, mdd = 0
+    r.forEach(x => { v *= 1 + x / 100; pico = Math.max(pico, v); mdd = Math.min(mdd, v / pico - 1) })
+    return {
+      acumulado: (fator - 1) * 100,
+      anual: (fator ** (1 / anos) - 1) * 100,
+      anualRf: (fatorRf ** (1 / anos) - 1) * 100,
+      vol: d3.deviation(r) * Math.sqrt(12),
+      sharpe: d3.mean(exc) / d3.deviation(exc) * Math.sqrt(12),
+      sortino: d3.mean(exc) / desvioBaixa * Math.sqrt(12),
+      mdd: mdd * 100,
+      pior: d3.min(r),
+      melhor: d3.max(r),
+      var5: d3.quantile(r, 0.05),
+      acimaRf: d3.mean(exc.map(e => e > 0 ? 1 : 0)) * 100
+    }
+  }
+
+  // Tabela HTML simples
+  // Escala de cores das séries escolhidas (legenda incluída)
+  const coresDe = esc => ({domain: esc.map(s => s.nome), range: esc.map(s => s.cor), legend: true})
+  // (montada como texto de uma vez: <th> e <tr> criados soltos são descartados pelo navegador)
+  const escapar = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  const tabela = (cab, linhasTab) => {
+    const s = '<table class="tabela-painel"><thead><tr>' +
+      cab.map(c => "<th>" + escapar(c) + "</th>").join("") + "</tr></thead><tbody>" +
+      linhasTab.map(l => "<tr>" + l.map(c => "<td>" + escapar(c) + "</td>").join("") + "</tr>").join("") +
+      "</tbody></table>"
+    return html(Object.assign([s], {raw: [s]}))   // chama html`` com a tabela já montada
+  }
+  return {linhas, sensib, meta, loc, f0, f1, f2, num, pct, sinal, MESES, mesAno, SETORES, ACOES, corSetor, nomeSetor, anoMin, anoMax, acumular, movel, ols, betaSelic, estat, tabela, coresDe}
+}
+```
+
+```{ojs}
+//| output: false
+ini = Math.min(anoIni, anoFim)
+```
+
+```{ojs}
+//| output: false
+fimAno = Math.max(anoIni, anoFim)
+```
+
+```{ojs}
+//| output: false
+periodo = U.linhas.filter(d => d.mes.getFullYear() >= ini && d.mes.getFullYear() <= fimAno)
+```
+
+```{ojs}
+//| output: false
+textoPeriodo = periodo.length ? U.mesAno(periodo[0].mes) + " a " + U.mesAno(periodo[periodo.length - 1].mes) : "—"
+
+// Faixas cinza dos ciclos de alta dentro do período
+```
+
+```{ojs}
+//| output: false
+blocosAlta = {
+  const out = []
+  let ini0 = null
+  periodo.forEach((d, i) => {
+    if (d.ciclo === "alta" && ini0 === null) ini0 = d.mes
+    const ultimo = i === periodo.length - 1 || periodo[i + 1].ciclo !== "alta"
+    if (d.ciclo === "alta" && ultimo) { out.push({x1: ini0, x2: d3.timeMonth.offset(d.mes, 1)}); ini0 = null }
+  })
+  return out
+}
+```
+
+```{ojs}
+html`<p class="aviso">Período: <b>${textoPeriodo}</b> (${periodo.length} meses).</p>`
+```
+
+::: {.aviso}
+Cestas de 3 ações por setor, com pesos iguais. Áreas cinza: ciclos de alta da Selic.
+Fontes: Banco Central (SGS) e Yahoo Finance. Fins acadêmicos; não é recomendação de investimento.
+:::
+
+# Visão geral
+
+## Indicadores {height=22%}
+
+```{ojs}
+//| title: Selic no fim do período
+{
+  const u = periodo[periodo.length - 1]
+  return html`<div class="kpi"><div class="valor">${u ? U.pct(u.selic, 2) : "—"}</div>
+  <div class="nota">ao ano, em ${u ? U.mesAno(u.mes) : "—"} · ciclo de ${u ? u.ciclo : "—"}</div></div>`
+}
+```
+
+```{ojs}
+//| title: Melhor retorno no período
+{
+  const e = escolhidas.map(s => ({s, e: U.estat(periodo, s.id)})).filter(d => d.e)
+  const m = d3.greatest(e, d => d.e.anual)
+  return html`<div class="kpi"><div class="valor">${m ? m.s.nome : "—"}</div>
+  <div class="nota">${m ? U.pct(m.e.anual) + " ao ano · " + U.pct(m.e.acumulado, 0) + " no acumulado" : "Escolha ao menos uma série"}</div></div>`
+}
+```
+
+```{ojs}
+//| title: Renda fixa no período (Selic)
+{
+  const e = U.estat(periodo, "ibov")
+  return html`<div class="kpi"><div class="valor">${e ? U.pct(e.anualRf) : "—"}</div>
+  <div class="nota">ao ano, contra ${e ? U.pct(e.anual) : "—"} do Ibovespa</div></div>`
+}
+```
+
+```{ojs}
+//| title: Único setor sensível à Selic
+{
+  const v = U.sensib.find(d => d.id === "varejo")
+  return html`<div class="kpi"><div class="valor">Varejo</div>
+  <div class="nota">${U.sinal(v.beta, 1)} p.p. por +1 p.p. na Selic (p = ${U.num(v.p, 3)}), puxado pela MGLU3</div></div>`
+}
+```
+
+## Gráfico e guia {height=78%}
+
+```{ojs}
+//| title: Retorno acumulado no período (base 100, escala logarítmica)
+Plot.plot({
+  height: 380, marginLeft: 50, marginRight: 20,
+  x: {label: null},
+  y: {type: "log", label: "Índice", grid: true, ticks: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], tickFormat: U.f0},
+  color: U.coresDe(escolhidas),
+  marks: [
+    Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+    Plot.line(escolhidas.flatMap(s => U.acumular(periodo, "ret_" + s.id).map(d => ({...d, serie: s.nome}))),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2,
+       tip: {format: {y: U.f1, x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+::: {.card title="Como usar este painel" width="35%"}
+**Para que serve.** Mostra como as ações de **bancos**, **varejo** e **utilities** (energia e
+saneamento) se comportaram diante das mudanças da taxa Selic de `r year(inicio)` a `r year(fim)`, e se compensaram
+mais do que deixar o dinheiro na renda fixa.
+
+**Como usar.** Na barra à esquerda, escolha o **período**, as **séries** e o tamanho da
+**janela móvel**. Passe o mouse sobre os gráficos para ver os valores. As abas no topo trazem:
+
+- **Selic e ciclos:** a trajetória dos juros e o retorno médio em cada ciclo;
+- **Risco:** oscilação, quedas máximas e meses ruins;
+- **Ações x renda fixa:** se valeu a pena ficar na bolsa em vez da Selic;
+- **Sensibilidade à Selic:** o quanto cada setor reage a uma mudança dos juros;
+- **Por ação:** a mesma análise para cada uma das 9 ações;
+- **Como ler:** explicação de cada indicador, sem jargão.
+
+**Principal conclusão.** Só o varejo mostrou reação significativa à Selic, e ela vem de uma
+única ação (MGLU3). Bancos e utilities não mostraram sensibilidade detectável aos juros.
+Detalhes no [relatório](../relatorio/relatorio.html).
+:::
+
+# Selic e ciclos
+
+## Linha {height=55%}
+
+```{ojs}
+//| title: Meta Selic (% ao ano) — áreas cinza são ciclos de alta
+Plot.plot({
+  height: 300, marginLeft: 45,
+  x: {label: null}, y: {label: "% a.a.", grid: true, tickFormat: U.f0},
+  marks: [
+    Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+    Plot.line(periodo, {x: "mes", y: "selic", stroke: "#1F3864", strokeWidth: 2.5, curve: "step-after",
+      tip: {format: {y: d => U.num(d, 2) + "%", x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+## Linha {height=45%}
+
+```{ojs}
+//| title: Retorno médio mensal em cada ciclo (%)
+{
+  const dados = escolhidas.flatMap(s => ["alta", "queda"].map(c => {
+    const r = periodo.filter(d => d.ciclo === c).map(d => d["ret_" + s.id])
+    return {serie: s.nome, ciclo: c === "alta" ? "Ciclo de alta" : "Ciclo de queda", media: r.length ? d3.mean(r) : null, n: r.length}
+  })).filter(d => d.media !== null)
+  return Plot.plot({
+    height: 260, marginLeft: 45,
+    fx: {label: null, domain: escolhidas.map(s => s.nome)},
+    x: {axis: null, domain: ["Ciclo de alta", "Ciclo de queda"]},
+    y: {label: "% ao mês", grid: true, tickFormat: U.f1},
+    color: {domain: ["Ciclo de alta", "Ciclo de queda"], range: ["#1F3864", "#9DB4D6"], legend: true},
+    marks: [
+      Plot.barY(dados, {fx: "serie", x: "ciclo", y: "media", fill: "ciclo",
+        tip: {format: {y: U.f2, fx: true, x: true}}, channels: {meses: "n"}}),
+      Plot.ruleY([0])
+    ]
+  })
+}
+```
+
+::: {.card title="Como ler" width="35%"}
+Um **ciclo de alta** vai da primeira alta da Selic até o mês anterior ao primeiro corte (inclui
+os meses de manutenção no topo); o **ciclo de queda** é o oposto.
+
+**Atenção:** diferenças entre as médias dos ciclos podem ser só acaso. No período completo, o
+varejo rendeu `r num(ciclo_medio("varejo", "queda"))`% ao mês nos ciclos de queda e
+`r num(ciclo_medio("varejo", "alta"))`% nos de alta, mas a diferença **não é estatisticamente
+significativa** (teste t, `r pv(teste_ciclo_varejo$p.value)`), porque o setor oscila muito.
+:::
+
+# Risco
+
+## Linha {height=50%}
+
+```{ojs}
+//| title: Volatilidade móvel (desvio-padrão anualizado, %)
+Plot.plot({
+  height: 280, marginLeft: 45,
+  x: {label: null}, y: {label: "% ao ano", grid: true, tickFormat: U.f0},
+  color: U.coresDe(escolhidas),
+  marks: [
+    Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+    Plot.line(escolhidas.flatMap(s => U.movel(U.linhas, janela, w => d3.deviation(w, d => d["ret_" + s.id]) * Math.sqrt(12))
+        .filter(d => d.mes >= periodo[0].mes && d.mes <= periodo[periodo.length - 1].mes)
+        .map(d => ({...d, serie: s.nome}))),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2, tip: {format: {y: U.f1, x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+```{ojs}
+//| title: Queda em relação ao pico anterior (drawdown, %)
+Plot.plot({
+  height: 280, marginLeft: 45,
+  x: {label: null}, y: {label: "%", grid: true, tickFormat: U.f0},
+  color: U.coresDe(escolhidas),
+  marks: [
+    Plot.line(escolhidas.flatMap(s => {
+      let pico = 100
+      return U.acumular(periodo, "ret_" + s.id).map(d => { pico = Math.max(pico, d.valor); return {mes: d.mes, valor: (d.valor / pico - 1) * 100, serie: s.nome} })
+    }), {x: "mes", y: "valor", stroke: "serie", strokeWidth: 1.8, tip: {format: {y: U.f1, x: d => U.mesAno(d)}}}),
+    Plot.ruleY([0])
+  ]
+})
+```
+
+## Linha {height=50%}
+
+```{ojs}
+//| title: Indicadores de risco no período
+U.tabela(
+  ["Série", "Volatilidade (% a.a.)", "Maior queda (%)", "Pior mês (%)", "Melhor mês (%)", "VaR 5% mensal (%)"],
+  escolhidas.map(s => { const e = U.estat(periodo, s.id); return e ?
+    [s.nome, U.num(e.vol), U.num(e.mdd), U.num(e.pior), U.num(e.melhor), U.num(e.var5)] : [s.nome, "—", "—", "—", "—", "—"] })
+)
+```
+
+::: {.card title="Como ler"}
+- **Volatilidade:** quanto o retorno costuma oscilar em torno da média, em % ao ano. Quanto maior,
+  mais arriscado. A versão **móvel** usa só os últimos meses da janela escolhida.
+- **Maior queda (drawdown):** a pior perda de quem comprou num pico e esperou até o fundo.
+- **VaR 5%:** em 1 de cada 20 meses, o retorno foi igual ou pior que esse valor (VaR histórico).
+:::
+
+# Ações x renda fixa
+
+## Linha {height=55%}
+
+```{ojs}
+//| title: R$ 100 aplicados no início do período — ações x renda fixa (Selic)
+Plot.plot({
+  height: 320, marginLeft: 50,
+  x: {label: null}, y: {type: "log", label: "R$", grid: true, ticks: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], tickFormat: U.f0},
+  color: {domain: [...escolhidas.map(s => s.nome), "Renda fixa (Selic)"],
+          range: [...escolhidas.map(s => s.cor), "#000000"], legend: true},
+  marks: [
+    Plot.line(escolhidas.flatMap(s => U.acumular(periodo, "ret_" + s.id).map(d => ({...d, serie: s.nome}))),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2, tip: {format: {y: U.f0, x: d => U.mesAno(d)}}}),
+    Plot.line(U.acumular(periodo, "rf").map(d => ({...d, serie: "Renda fixa (Selic)"})),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2.5, strokeDasharray: "6,4",
+       tip: {format: {y: U.f0, x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+```{ojs}
+//| title: Índice de Sharpe móvel (retorno acima da Selic por unidade de risco)
+Plot.plot({
+  height: 320, marginLeft: 45,
+  x: {label: null}, y: {label: "Sharpe (anualizado)", grid: true, tickFormat: U.f1},
+  color: U.coresDe(escolhidas),
+  marks: [
+    Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+    Plot.ruleY([0]),
+    Plot.line(escolhidas.flatMap(s => U.movel(U.linhas, janela, w => {
+        const exc = w.map(d => d["ret_" + s.id] - d.rf)
+        return d3.mean(exc) / d3.deviation(exc) * Math.sqrt(12)
+      }).filter(d => d.mes >= periodo[0].mes && d.mes <= periodo[periodo.length - 1].mes)
+        .map(d => ({...d, serie: s.nome}))),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2, tip: {format: {y: U.f2, x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+## Linha {height=45%}
+
+```{ojs}
+//| title: Desempenho contra a renda fixa no período
+U.tabela(
+  ["Série", "Retorno (% a.a.)", "Selic (% a.a.)", "Excesso (p.p. a.a.)", "Sharpe", "Sortino", "Meses acima da Selic (%)"],
+  escolhidas.map(s => { const e = U.estat(periodo, s.id); return e ?
+    [s.nome, U.num(e.anual), U.num(e.anualRf), U.sinal(e.anual - e.anualRf, 1), U.num(e.sharpe, 2), U.num(e.sortino, 2), U.num(e.acimaRf, 0)]
+    : [s.nome, "—", "—", "—", "—", "—", "—"] })
+)
+```
+
+::: {.card title="Como ler"}
+- A **renda fixa** usa a meta Selic média de cada mês, uma aproximação do CDI, sem impostos e
+  custos.
+- **Sharpe:** retorno acima da Selic dividido pela volatilidade, anualizado. Acima de 0, a ação
+  rendeu mais que a renda fixa; quanto maior, melhor a compensação pelo risco.
+- **Sortino:** como o Sharpe, mas só conta como risco os meses abaixo da Selic.
+- Mude a **janela móvel** na barra lateral para ver o Sharpe em horizontes mais curtos ou longos.
+:::
+
+# Sensibilidade à Selic
+
+## Linha {height=50%}
+
+```{ojs}
+//| title: Período completo — efeito de +1 p.p. na Selic sobre o retorno mensal (p.p.), com IC de 95%
+{
+  const d = U.sensib.filter(x => x.tipo === "setor").map(x => ({...x, nome: U.nomeSetor(x.id)}))
+  return Plot.plot({
+    height: 220, marginLeft: 80,
+    x: {label: "p.p. de retorno por +1 p.p. de Selic (controlando pelo Ibovespa)", grid: true, tickFormat: U.f0},
+    y: {label: null, domain: ["Bancos", "Varejo", "Utilities"]},
+    marks: [
+      Plot.ruleX([0], {strokeDasharray: "4,4", stroke: "#888"}),
+      Plot.link(d, {x1: "lo", x2: "hi", y1: "nome", y2: "nome", stroke: x => U.corSetor(x.id), strokeWidth: 3}),
+      Plot.dot(d, {x: "beta", y: "nome", fill: x => U.corSetor(x.id), r: 6,
+        channels: {"p-valor": "p"}, tip: {format: {x: U.f2, "p-valor": d => U.num(d, 3), y: true}}})
+    ]
+  })
+}
+```
+
+::: {.card title="Como ler" width="40%"}
+O ponto é a reação média do setor a **+1 p.p. na Selic no mês**, além do que o Ibovespa já
+explica; a barra é o intervalo de confiança de 95%. Se a barra **cruza o zero**, não há efeito
+detectável.
+
+- **Varejo:** único setor com efeito significativo, mas que vem da MGLU3 (veja a aba *Por ação*).
+- **Bancos e utilities:** sem efeito detectável. Isso não prova que sejam imunes aos juros, só que
+  os dados não mostram reação.
+
+São associações, não efeitos causais (erros-padrão de Newey-West; detalhes no relatório).
+:::
+
+## Linha {height=50%}
+
+```{ojs}
+//| title: Sensibilidade móvel à Selic (coeficiente na janela escolhida)
+{
+  const serieOk = escolhidas
+  const pontos = serieOk.flatMap(s => U.movel(U.linhas, janela, w => U.betaSelic(w, s.id))
+    .filter(d => d.mes >= periodo[0].mes && d.mes <= periodo[periodo.length - 1].mes)
+    .map(d => ({...d, serie: s.nome})))
+  return Plot.plot({
+    height: 280, marginLeft: 45,
+    x: {label: null}, y: {label: "p.p. por +1 p.p. de Selic", grid: true, tickFormat: U.f0},
+    color: U.coresDe(escolhidas),
+    marks: [
+      Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+      Plot.ruleY([0]),
+      Plot.line(pontos, {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2,
+        tip: {format: {y: U.f2, x: d => U.mesAno(d)}}})
+    ]
+  })
+}
+```
+
+::: {.card title="Atenção ao ler a versão móvel" width="40%"}
+Cada ponto é o coeficiente estimado só com os últimos meses da janela. Com poucas mudanças da
+Selic na janela, a estimativa é muito instável; quando há menos de 4 mudanças, o ponto fica em
+branco. Janelas maiores dão curvas mais estáveis.
+
+Use este gráfico para ver **se a relação mudou ao longo do tempo**, não para tirar conclusões a
+partir de um único ponto. Para o Ibovespa, o coeficiente mede a reação da bolsa inteira (sem
+controle).
+:::
+
+# Por ação
+
+## Linha {height=50%}
+
+```{ojs}
+//| title: Período completo — efeito de +1 p.p. na Selic, por ação (p.p.), com IC de 95%
+{
+  const d = U.sensib.filter(x => x.tipo === "acao")
+    .map(x => ({...x, nome: (U.ACOES.find(a => a.id === x.id) || {nome: x.id}).nome}))
+  return Plot.plot({
+    height: 330, marginLeft: 170,
+    x: {label: "p.p. de retorno por +1 p.p. de Selic (controlando pelo Ibovespa)", grid: true, tickFormat: U.f0},
+    y: {label: null, domain: U.ACOES.map(a => a.nome)},
+    marks: [
+      Plot.ruleX([0], {strokeDasharray: "4,4", stroke: "#888"}),
+      Plot.link(d, {x1: "lo", x2: "hi", y1: "nome", y2: "nome", stroke: x => U.corSetor(x.setor), strokeWidth: 3}),
+      Plot.dot(d, {x: "beta", y: "nome", fill: x => U.corSetor(x.setor), r: 5,
+        channels: {"p-valor": "p"}, tip: {format: {x: U.f2, "p-valor": d => U.num(d, 3), y: true}}})
+    ]
+  })
+}
+```
+
+```{ojs}
+//| title: Tabela por ação (período completo)
+U.tabela(
+  ["Ação", "Setor", "Efeito da Selic", "p-valor", "Beta de mercado"],
+  U.ACOES.map(a => { const s = U.sensib.find(x => x.id === a.id)
+    return [a.nome, U.nomeSetor(a.setor), U.sinal(s.beta, 2), U.num(s.p, 3), U.num(s.beta_mercado, 2)] })
+)
+```
+
+## Linha {height=50%}
+
+```{ojs}
+viewof acaoEscolhida = Inputs.select(U.ACOES, {label: "Ação", format: d => d.nome, value: U.ACOES[4]})
+```
+
+```{ojs}
+//| title: Ação escolhida x seu setor — retorno acumulado no período (base 100)
+Plot.plot({
+  height: 280, marginLeft: 50,
+  x: {label: null}, y: {type: "log", label: "Índice", grid: true, ticks: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], tickFormat: U.f0},
+  color: {domain: [acaoEscolhida.nome, U.nomeSetor(acaoEscolhida.setor) + " (cesta)"],
+          range: ["#C0392B", U.corSetor(acaoEscolhida.setor)], legend: true},
+  marks: [
+    Plot.rect(blocosAlta, {x1: "x1", x2: "x2", fill: "#e9e9e9"}),
+    Plot.line(U.acumular(periodo, "ret_" + acaoEscolhida.id).map(d => ({...d, serie: acaoEscolhida.nome})),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2, tip: {format: {y: U.f1, x: d => U.mesAno(d)}}}),
+    Plot.line(U.acumular(periodo, "ret_" + acaoEscolhida.setor).map(d => ({...d, serie: U.nomeSetor(acaoEscolhida.setor) + " (cesta)"})),
+      {x: "mes", y: "valor", stroke: "serie", strokeWidth: 2, strokeDasharray: "5,3", tip: {format: {y: U.f1, x: d => U.mesAno(d)}}})
+  ]
+})
+```
+
+::: {.card title="Por que olhar ação por ação" width="30%"}
+Com só 3 ações por setor, uma ação pode dominar a cesta. É o que acontece no varejo: a
+**MGLU3** tem efeito forte e significativo da Selic, enquanto **LREN3** e **RADL3** não mostram
+efeito detectável. Por isso, a conclusão do projeto é que, nesta amostra, a sensibilidade a juros
+apareceu **em uma empresa, e não em um setor inteiro**.
+:::
+
+# Como ler
+
+## Linha
+
+::: {.card title="Glossário, sem jargão"}
+| Termo | O que significa |
+|---|---|
+| **Selic (meta)** | Taxa básica de juros definida pelo Copom, em % ao ano. |
+| **p.p. (ponto percentual)** | Diferença entre duas taxas: de 10% para 10,5% a Selic subiu 0,5 p.p. |
+| **Retorno mensal** | Variação do preço da ação no mês, já ajustado por dividendos e desdobramentos. |
+| **Retorno acumulado** | Quanto R$ 100 aplicados no início teriam virado, compondo os meses. |
+| **Cesta setorial** | Média simples dos retornos das 3 ações do setor. |
+| **Ibovespa** | Índice que representa o mercado de ações brasileiro como um todo. |
+| **Volatilidade** | Quanto o retorno oscila; é a medida de risco mais usada. |
+| **Drawdown** | Queda acumulada desde o pico anterior. |
+| **VaR 5%** | Retorno mensal que só foi superado para pior em 5% dos meses. |
+| **Sharpe / Sortino** | Retorno acima da renda fixa por unidade de risco (o Sortino conta só o risco de queda). |
+| **Beta de mercado** | Quanto o setor se move quando o Ibovespa sobe 1%: acima de 1, amplifica a bolsa. |
+| **Efeito da Selic** | Quanto o retorno do mês muda, em média, quando a Selic sobe 1 p.p., descontado o Ibovespa. |
+| **p-valor** | Abaixo de 0,05, o efeito é considerado estatisticamente significativo (pouco provável de ser acaso). |
+| **Intervalo de confiança (IC) de 95%** | Faixa de valores plausíveis para o efeito; se inclui o zero, não há efeito detectável. |
+| **Janela móvel** | Calcula o indicador só com os últimos N meses, mês a mês, para ver como ele muda no tempo. |
+:::
+
+::: {.card title="Dados, método e limitações"}
+**Dados.** Preços diários ajustados do Yahoo Finance (9 ações e Ibovespa) e meta Selic do Banco
+Central (série SGS 432), de `r mes_ano(inicio)` a `r mes_ano(fim)`, coletados em `r data_coleta`.
+
+**Método.** Para cada setor, regressão do retorno mensal sobre a variação da Selic e o retorno do
+Ibovespa, com erros-padrão de Newey-West (robustos a volatilidade variável e a correlação entre
+meses). Os indicadores móveis deste painel são calculados no próprio navegador, sem esses
+ajustes, e servem para explorar os dados.
+
+**Limitações.** Cestas pequenas; ações escolhidas entre empresas que sobreviveram ao período;
+uso da variação realizada da Selic, e não da surpresa em relação ao esperado pelo mercado;
+associação, não causalidade.
+
+**Para saber mais:** [relatório de mercado](../relatorio/relatorio.html) ·
+[tutorial em R](../relatorio/tutorial.html) ·
+[código no GitHub](https://github.com/samunv192/projeto_juros_bolsa-git).
+
+*Projeto acadêmico (REC3302, FEA-RP/USP); não constitui recomendação de investimento.*
+:::

@@ -1,0 +1,86 @@
+---
+title: "Juros e bolsa: como os setores da B3 reagem à Selic"
+subtitle: "Painel interativo, relatório de mercado e tutorial reproduzível em R"
+lang: pt-BR
+format:
+  html:
+    theme: [cosmo, relatorio/estilo.scss]
+    embed-resources: true
+    toc: false
+    page-layout: article
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| include: false
+source("relatorio/_comum.R")
+autores <- yaml::read_yaml("relatorio/_metadata.yml")$author
+v <- coef_m1("varejo")
+sem_mglu <- rob("Varejo sem MGLU3")
+```
+
+**Pergunta.** Quando a Selic sobe ou cai, as ações de todos os setores reagem do mesmo jeito?
+Analisamos `r n_meses` meses (`r mes_ano(inicio)` a `r mes_ano(fim)`) de três setores da B3:
+**bancos**, **varejo** e **utilities** (energia e saneamento).
+
+**Resposta curta.** Só o varejo mostrou reação significativa à Selic: `r num(-v$estimate)` p.p. a
+menos de retorno no mês para cada +1 p.p. de juros. Mas o efeito vem de uma única ação, a MGLU3
+(sem ela, `r sinal(sem_mglu$estimate)` p.p.). Bancos e utilities não mostraram sensibilidade
+detectável aos juros. Nesta amostra, a sensibilidade a juros apareceu em uma empresa, e não em um
+setor inteiro.
+
+## Por onde começar
+
+::: {.grid}
+
+::: {.g-col-12 .g-col-md-4}
+### Painel interativo
+**Para quem quer explorar, sem programar.** Escolha o período, os setores e a janela de análise;
+compare cada setor com a renda fixa, veja riscos e a reação a cada mudança dos juros.
+
+[Abrir o painel →](painel/painel.html){.btn .btn-primary}
+:::
+
+::: {.g-col-12 .g-col-md-4}
+### Relatório de mercado
+**Para quem quer a conclusão.** Resumo executivo de 1 página, metodologia, resultados das
+quatro hipóteses, implicações para o investidor e limitações.
+
+[Ler em HTML](relatorio/relatorio.html){.btn .btn-primary} [Baixar PDF](relatorio/relatorio.pdf){.btn .btn-outline-primary}
+:::
+
+::: {.g-col-12 .g-col-md-4}
+### Tutorial em R
+**Para quem quer reproduzir ou aprender.** Do dado bruto à regressão, passo a passo, com o
+código executado e conferido contra a base oficial.
+
+[Ler em HTML](relatorio/tutorial.html){.btn .btn-primary} [Baixar PDF](relatorio/tutorial.pdf){.btn .btn-outline-primary}
+:::
+
+:::
+
+Todo o código, os dados e o histórico de versões estão no
+[repositório do GitHub](https://github.com/samunv192/projeto_juros_bolsa-git).
+
+## Como o projeto foi construído
+
+| Etapa | O que foi feito |
+|---|---|
+| **1. Coleta** | Scripts em R que baixam a meta Selic e o IPCA do Banco Central e os preços de 9 ações e do Ibovespa do Yahoo Finance. |
+| **2. Base de dados** | Base mensal com retornos por setor, Selic, ciclo de juros e juro real, validada por 7 checagens automáticas. |
+| **3. Análise** | Estatística descritiva, correlações e regressões com controle pelo Ibovespa e erros-padrão robustos; testes de robustez ação por ação. |
+| **4. Produto** | Este site: painel interativo, relatório de mercado e tutorial, todos gerados automaticamente a partir do código. |
+
+A cada etapa, o projeto incorporou o retorno do professor: o tutorial e o glossário tornam o
+material acessível a quem não programa; o painel interativo transforma a análise em uma
+ferramenta de uso; e a publicação no GitHub permite ver tudo direto no navegador, sem baixar
+arquivos.
+
+---
+
+**Autores:** `r paste(head(autores, -1), collapse = ", ")` e `r tail(autores, 1)`.
+Disciplina REC3302 — Introdução ao R Aplicado à Economia e Finanças (FEA-RP/USP).
+Dados coletados em `r data_coleta`. *Projeto acadêmico; não constitui recomendação de investimento.*

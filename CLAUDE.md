@@ -1,6 +1,8 @@
 # Projeto: Juros e bolsa — como setores da B3 reagem à taxa Selic
 
-Trabalho em grupo (5 integrantes) da disciplina REC3302 — Introdução ao R Aplicado à Economia
+Trabalho em grupo (Samuel Neachic Vasques, João Pedro Diniz Menegucci, Hugo Mendes Luchetti,
+Alisson Pedro Viana Rocha e Edson Saturnino Franquilei; lista oficial em relatorio/_metadata.yml,
+que alimenta o relatório e os README.txt dos pacotes) da disciplina REC3302 — Introdução ao R Aplicado à Economia
 e Finanças (FEA-RP/USP). O curso termina no início de dezembro de 2026.
 Responda sempre em português.
 
@@ -21,12 +23,22 @@ O professor pediu: boa estrutura, projeto "de mercado", visual bom e comunicaç�
 4. Relatório de mercado + tutorial em Quarto (HTML e PDF), com resumo executivo de 1 página —
    CONCLUÍDO (relatorio/relatorio.qmd e tutorial.qmd; passou por revisão cruzada independente)
 5. README e instruções de reprodução — CONCLUÍDO (README.md na raiz; vai no pacote do Entregável 4)
+   O E4 também traz o painel interativo e o site (docs/). Ainda NÃO ENTREGUE ao professor (dez/2026).
 
 ## Estrutura
 - rodar_tudo.R: roda 00, 03, 04 e 05 com os dados salvos; 01 e 02 (coleta) só com BAIXAR_DADOS <- TRUE
 - montar_entregaveis.R: renderiza o Quarto (acha o quarto.exe do Positron) e monta entregaveis/ com
   pastas e .zip dos Entregáveis 1 a 4 (o 3 roda o 05 de novo; os README.txt puxam números das tabelas)
-- _quarto.yml (raiz): renderiza só relatorio/relatorio.qmd e tutorial.qmd; execute-dir = projeto
+- _quarto.yml (raiz): renderiza index.qmd, painel/painel.qmd, relatorio/relatorio.qmd e tutorial.qmd
+  para docs/ (output-dir; site do GitHub Pages: https://samunv192.github.io/projeto_juros_bolsa-git/,
+  repositório https://github.com/samunv192/projeto_juros_bolsa-git); execute-dir = projeto
+- index.qmd: página inicial do site (links para painel, relatório, tutorial; histórico do projeto)
+- painel/painel.qmd: painel interativo (format: dashboard) feito em resposta ao feedback do E2. O R
+  prepara os dados (ojs_define) e os cálculos interativos rodam no navegador (Observable/Plot), sem
+  servidor. CUIDADO: no dashboard, blocos {ojs} com várias definições perdem saídas e as variáveis
+  somem ("x is not defined") -> uma definição por bloco; funções auxiliares ficam no objeto U.
+  Em escala log, usar ticks explícitos; tabelas montadas com html(Object.assign([s], {raw: [s]})).
+- RESPOSTA_AOS_FEEDBACKS.md: o que mudou a partir de cada feedback do professor (vai no pacote do E4)
 - relatorio/: relatorio.qmd, tutorial.qmd, _comum.R (lê t1..t6 e formata números; todo número do
   texto vem daqui), _metadata.yml (autores e formatos), estilo.scss (HTML), estilo.typ (PDF)
 - PDF via Typst (vem com o Quarto; não há LaTeX instalado). Quarto: Positron\resources\app\quarto\bin
@@ -77,8 +89,17 @@ aos juros (utilities +0,84, n.s.; beta 0,99); H4 não apoiada (diferença altas 
 todos os setores, p de 0,40 a 0,87). Diferença de médias do varejo entre ciclos (2,7% vs 0,9% ao mês)
 não é significativa (teste t, p = 0,34).
 
+## Feedbacks do professor
+- E1: faltava documento dizendo o que fariam; precisa ser produto útil, em formato de tutorial para
+  leigos -> README, página inicial, painel com aba "Como ler", glossário no tutorial.
+- E2: "andamos muito pouco"; mandou um dashboard Shiny de carteira como inspiração -> painel.
+- E3: não conseguiu baixar o zip; pediu GitHub, HTML publicado e explicação dos próximos passos ->
+  site no GitHub Pages (docs/) e RESPOSTA_AOS_FEEDBACKS.md. entregaveis/ saiu do git (.gitignore).
+
 ## Próximos passos
-1. Preencher os nomes dos 5 integrantes em relatorio/_metadata.yml e no fim do README.md; depois
-   rodar montar_entregaveis.R.
-2. Os números estáticos do README.md e desta seção valem para a coleta de 28/10/2026; revisar se os
+1. Antes de entregar o E4: commit + push (inclui docs/) e ativar o GitHub Pages em Settings > Pages
+   (Deploy from a branch: main, pasta /docs). Os links github.io do site só funcionam depois disso.
+2. Se a lista de integrantes mudar: editar relatorio/_metadata.yml e o fim do README.md (este é
+   estático) e rodar montar_entregaveis.R.
+3. Os números estáticos do README.md e desta seção valem para a coleta de 28/10/2026; revisar se os
    dados forem atualizados.

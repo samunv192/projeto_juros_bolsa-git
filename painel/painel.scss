@@ -1,0 +1,56 @@
+/*-- scss:defaults --*/
+$primary: #1F3864;
+$link-color: #1F3864;
+$font-family-sans-serif: Arial, "Helvetica Neue", Helvetica, sans-serif;
+$body-color: #222222;
+$navbar-bg: #1F3864;
+
+/*-- scss:rules --*/
+// Indicadores (KPIs) da página inicial
+.kpi {
+  padding: 0.4rem 0.2rem;
+}
+.kpi .rotulo {
+  font-size: 0.85rem;
+  color: #555555;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.kpi .valor {
+  font-size: 1.9rem;
+  font-weight: 700;
+  color: #1F3864;
+  line-height: 1.2;
+}
+.kpi .nota {
+  font-size: 0.85rem;
+  color: #666666;
+}
+
+// Tabelas geradas no navegador
+table.tabela-painel {
+  width: 100%;
+  font-size: 0.9rem;
+  border-collapse: collapse;
+}
+table.tabela-painel th {
+  // !important: o tema do Bootstrap pinta o fundo das células por cima
+  background-color: #1F3864 !important;
+  color: #ffffff !important;
+  padding: 0.35rem 0.5rem;
+  text-align: right;
+}
+table.tabela-painel th:first-child,
+table.tabela-painel td:first-child {
+  text-align: left;
+}
+table.tabela-painel td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid #e3e3e3;
+  text-align: right;
+}
+
+.aviso {
+  font-size: 0.85rem;
+  color: #555555;
+}
